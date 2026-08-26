@@ -67,6 +67,7 @@ Resume Optimizer
 Resume v2 / v3 ...
       ↓
 Application Tracker
+```
 
 ## 📸 Demo
 
@@ -89,5 +90,3 @@ Application Tracker
 ### 5. Application Detail
 
 ![Application Detail](screenshots/05_application_detail.png)
-
----
