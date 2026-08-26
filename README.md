@@ -67,3 +67,27 @@ Resume Optimizer
 Resume v2 / v3 ...
       ↓
 Application Tracker
+
+## 📸 Demo
+
+### 1. Dashboard & JD Upload
+
+![Dashboard and JD Upload](screenshots/01_home.png)
+
+### 2. Job Analysis
+
+![Job Analysis](screenshots/02_job_analysis.png)
+
+### 3. Resume Critic
+
+![Resume Critic](screenshots/03_resume_critic.png)
+
+### 4. Application Tracker
+
+![Application Tracker](screenshots/04_application_tracker.png)
+
+### 5. Application Detail
+
+![Application Detail](screenshots/05_application_detail.png)
+
+---
