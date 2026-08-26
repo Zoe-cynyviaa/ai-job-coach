@@ -1,0 +1,32 @@
+﻿# Secrets
+.env
+core/.env
+*.env
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Private runtime data
+inputs/
+outputs/
+
+# Local / generated data
+database/applications.json
+
+# Personal resume data
+resume/base_resume.md
+resume/career_memory.md
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Temporary
+project_tree.txt
+*.log
