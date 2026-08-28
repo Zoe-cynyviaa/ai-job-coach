@@ -15,6 +15,16 @@ from core.application_manager import (
     update_application_metadata,
     find_application_by_source_hash
 )
+from core.email_event_manager import (
+    load_email_events,
+    get_pending_updates,
+    approve_pending_update,
+    reject_pending_update
+)
+
+from workflows.email_scanner import (
+    scan_all_email_accounts
+)
 from core.career_memory_manager import (
     load_career_memory,
     append_career_memory
@@ -33,6 +43,12 @@ from workflows.resume_adapter import adapt_resume
 from workflows.resume_critic import critic_resume
 from workflows.resume_optimizer import optimize_resume
 
+from workflows.application_message import (
+    generate_application_message
+)
+from workflows.email_recovery import (
+    recover_application_with_jd
+)
 
 # =========================================================
 # 基础路径
@@ -544,16 +560,20 @@ if "latest_result" not in st.session_state:
 
     st.session_state.latest_result = None
 
+if "application_message" not in st.session_state:
+    st.session_state.application_message = None
+
 
 # =========================================================
 # 页面 Tabs
 # =========================================================
 
-tab_dashboard, tab_new, tab_tracker = st.tabs(
+tab_dashboard, tab_new, tab_tracker, tab_email = st.tabs(
     [
         "🏠 Dashboard",
         "➕ 新岗位",
         "📊 投递追踪",
+        "📬 邮件中心",
     ]
 )
 
@@ -2181,6 +2201,55 @@ with tab_new:
                     ),
 
                     {
+                        # -----------------------------------------
+                        # 最新岗位基础信息
+                        # -----------------------------------------
+
+                        "company":
+                            job_profile.get(
+                                "company",
+                                ""
+                            ),
+
+                        "position":
+                            job_profile.get(
+                                "position",
+                                ""
+                            ),
+
+                        "location":
+                            job_profile.get(
+                                "location",
+                                ""
+                            ),
+
+                        # -----------------------------------------
+                        # 最新 Job Profile
+                        # 保留 jd 中原有其他字段，只覆盖最新分析结果
+                        # -----------------------------------------
+
+                        "jd": {
+                            **(
+                                application.get(
+                                    "jd",
+                                    {}
+                                )
+                                or {}
+                            ),
+
+                            "profile":
+                                job_profile,
+
+                            "keywords":
+                                job_profile.get(
+                                    "ats_keywords",
+                                    []
+                                ),
+                        },
+
+                        # -----------------------------------------
+                        # 最新 JD / 分析文件
+                        # -----------------------------------------
 
                         "source_hash":
                             source_hash,
@@ -2196,6 +2265,10 @@ with tab_new:
 
                         "job_profile_file":
                             job_profile_path,
+
+                        # -----------------------------------------
+                        # 最新简历审核结果
+                        # -----------------------------------------
 
                         "critic_file":
                             critic_path,
@@ -2216,7 +2289,6 @@ with tab_new:
                             len(
                                 same_jobs
                             ) + 1,
-
                     }
 
                 )
@@ -2344,6 +2416,7 @@ with tab_new:
                 "🧠 岗位分析",
                 "📄 定制简历",
                 "🔍 Critic",
+                "✉️ 投递话术",
             ]
         )
 
@@ -2413,7 +2486,1272 @@ with tab_new:
 
                 use_container_width=True
             )
+        
+            with result_tabs[4]:
 
+                st.subheader(
+                    "✉️ 投递话术"
+                )
+
+                st.caption(
+                    "根据当前岗位画像和定制简历，生成针对性的招聘平台打招呼和邮件投递内容。"
+                )
+
+                if st.button(
+                    "✨ 生成投递话术",
+                    key="generate_application_message",
+                    use_container_width=True
+                ):
+
+                    with st.spinner(
+                        "正在生成岗位定制投递话术..."
+                    ):
+
+                        message_result = (
+                            generate_application_message(
+                                result[
+                                    "job_profile"
+                                ],
+                                result[
+                                    "resume"
+                                ]
+                            )
+                        )
+
+                        st.session_state[
+                            "application_message"
+                        ] = message_result
+
+
+                message_result = (
+                    st.session_state.get(
+                        "application_message"
+                    )
+                )
+
+
+                if message_result:
+
+                    st.markdown(
+                        "### 💬 BOSS / 招聘平台"
+                    )
+
+                    boss_message = (
+                        message_result.get(
+                            "boss_message",
+                            ""
+                        )
+                    )
+
+                    if boss_message:
+
+                        st.code(
+                            boss_message,
+                            language=None
+                        )
+
+                        st.caption(
+                            "点击右上角复制按钮即可复制"
+                        )
+
+
+                    st.divider()
+
+
+                    st.markdown(
+                        "### 📧 邮件投递"
+                    )
+
+                    email_subject = (
+                        message_result.get(
+                            "email_subject",
+                            ""
+                        )
+                    )
+
+                    email_body = (
+                        message_result.get(
+                            "email_body",
+                            ""
+                        )
+                    )
+
+
+                    if email_subject:
+
+                        st.markdown(
+                            "**邮件标题**"
+                        )
+
+                        st.code(
+                            email_subject,
+                            language=None
+                        )
+
+
+                    if email_body:
+
+                        st.markdown(
+                            "**邮件正文**"
+                        )
+
+                        st.code(
+                            email_body,
+                            language=None
+                        )
+
+# =========================================================
+# TAB：邮件中心
+# =========================================================
+
+with tab_email:
+
+    st.subheader(
+        "📬 邮件中心"
+    )
+
+    st.caption(
+        "统一检查 QQ + 163 邮箱，并将招聘邮件与 Job Coach 投递记录关联。"
+    )
+
+
+    # =====================================================
+    # 1. 手动扫描邮箱
+    # =====================================================
+
+    scan_col1, scan_col2 = st.columns(
+        [
+            1,
+            3
+        ]
+    )
+
+
+    with scan_col1:
+
+        scan_button = st.button(
+            "🔄 检查新邮件",
+            key="email_center_scan",
+            width="stretch",
+            type="primary"
+        )
+
+
+    with scan_col2:
+
+        st.caption(
+            "默认扫描 QQ + 163 最近 2 天邮件。"
+            "已处理的 Message-ID 会自动跳过，不会重复调用 AI。"
+        )
+
+
+    if scan_button:
+
+        with st.spinner(
+            "正在检查 QQ + 163 邮箱..."
+        ):
+
+            try:
+
+                scan_results = (
+                    scan_all_email_accounts(
+                        days_back=2,
+                        header_limit=50
+                    )
+                )
+
+
+                st.session_state[
+                    "email_scan_results"
+                ] = scan_results
+
+
+                new_count = sum(
+                    item.get(
+                        "processed",
+                        0
+                    )
+                    for item in scan_results
+                )
+
+
+                job_count = sum(
+                    item.get(
+                        "job_related",
+                        0
+                    )
+                    for item in scan_results
+                )
+
+
+                pending_count = sum(
+                    item.get(
+                        "pending_updates",
+                        0
+                    )
+                    for item in scan_results
+                )
+
+
+                st.success(
+                    (
+                        f"扫描完成："
+                        f"新处理 {new_count} 封邮件，"
+                        f"其中招聘邮件 {job_count} 封，"
+                        f"新增待确认更新 {pending_count} 条。"
+                    )
+                )
+
+
+            except Exception as error:
+
+                st.error(
+                    f"邮件扫描失败：{error}"
+                )
+
+
+    st.divider()
+
+
+    # =====================================================
+    # 2. 加载邮件数据
+    # =====================================================
+
+    email_events = (
+        load_email_events()
+    )
+
+
+    pending_updates = (
+        get_pending_updates()
+    )
+
+
+    applications = (
+        load_applications()
+    )
+
+
+    today_text = (
+        datetime.now().strftime(
+            "%Y-%m-%d"
+        )
+    )
+
+
+    today_events = [
+
+        item
+        for item in email_events
+
+        if str(
+            item.get(
+                "received_at",
+                ""
+            )
+        ).startswith(
+            today_text
+        )
+
+    ]
+
+
+    today_job_events = [
+
+        item
+        for item in today_events
+
+        if item.get(
+            "is_job_related"
+        )
+
+    ]
+
+
+    unmatched_job_events = [
+
+        item
+        for item in email_events
+
+        if (
+            item.get(
+                "is_job_related"
+            )
+            and
+            not item.get(
+                "application_id"
+            )
+        )
+
+    ]
+
+
+    # =====================================================
+    # 3. 邮件概览
+    # =====================================================
+
+    metric1, metric2, metric3, metric4 = (
+        st.columns(4)
+    )
+
+
+    metric1.metric(
+        "今日新邮件",
+        len(
+            today_events
+        )
+    )
+
+
+    metric2.metric(
+        "今日招聘邮件",
+        len(
+            today_job_events
+        )
+    )
+
+
+    metric3.metric(
+        "未关联招聘邮件",
+        len(
+            unmatched_job_events
+        )
+    )
+
+
+    metric4.metric(
+        "待确认岗位更新",
+        len(
+            pending_updates
+        )
+    )
+
+
+    # =====================================================
+    # 4. 最近一次扫描结果
+    # =====================================================
+
+    scan_results = (
+        st.session_state.get(
+            "email_scan_results"
+        )
+    )
+
+
+    if scan_results:
+
+        with st.expander(
+            "📡 最近一次邮箱扫描",
+            expanded=False
+        ):
+
+            for account_result in (
+                scan_results
+            ):
+
+                account_name = (
+                    account_result.get(
+                        "account",
+                        ""
+                    )
+                )
+
+
+                st.markdown(
+                    f"### 📮 {account_name}"
+                )
+
+
+                scan_metric1, scan_metric2, scan_metric3, scan_metric4 = (
+                    st.columns(4)
+                )
+
+
+                scan_metric1.metric(
+                    "扫描邮件",
+                    account_result.get(
+                        "scanned_headers",
+                        0
+                    )
+                )
+
+
+                scan_metric2.metric(
+                    "新处理",
+                    account_result.get(
+                        "processed",
+                        0
+                    )
+                )
+
+
+                scan_metric3.metric(
+                    "招聘邮件",
+                    account_result.get(
+                        "job_related",
+                        0
+                    )
+                )
+
+
+                scan_metric4.metric(
+                    "已处理跳过",
+                    account_result.get(
+                        "already_processed",
+                        0
+                    )
+                )
+
+
+                errors = (
+                    account_result.get(
+                        "errors",
+                        []
+                    )
+                )
+
+
+                if errors:
+
+                    st.warning(
+                        f"本次扫描出现 {len(errors)} 个错误"
+                    )
+
+
+                items = (
+                    account_result.get(
+                        "items",
+                        []
+                    )
+                )
+
+
+                if items:
+
+                    for item in items:
+
+                        category = (
+                            item.get(
+                                "category",
+                                "other"
+                            )
+                        )
+
+
+                        st.write(
+                            (
+                                f"**{item.get('subject', '')}** "
+                                f"｜{category}"
+                            )
+                        )
+
+
+                        summary = (
+                            item.get(
+                                "summary",
+                                ""
+                            )
+                        )
+
+
+                        if summary:
+
+                            st.caption(
+                                summary
+                            )
+
+
+                st.divider()
+
+
+    # =====================================================
+    # 5. 未关联招聘邮件
+    # =====================================================
+
+    st.markdown(
+        "### ⚠️ 未关联招聘邮件"
+    )
+
+
+    st.caption(
+        "这些邮件已经确认与求职相关，但 Job Coach 中暂时没有找到可靠对应岗位。"
+    )
+
+
+    if not unmatched_job_events:
+
+        st.success(
+            "目前没有未关联的招聘邮件。"
+        )
+
+
+    else:
+
+        for event in reversed(
+            unmatched_job_events
+        ):
+
+            with st.container(
+                border=True
+            ):
+
+                company = (
+                    event.get(
+                        "company"
+                    )
+                    or
+                    "未知公司"
+                )
+
+
+                position = (
+                    event.get(
+                        "position"
+                    )
+                    or
+                    "未知岗位"
+                )
+
+
+                st.markdown(
+                    f"**🏢 {company}｜{position}**"
+                )
+
+
+                event_col1, event_col2 = (
+                    st.columns(2)
+                )
+
+
+                with event_col1:
+
+                    st.write(
+                        "**邮件类型：**",
+                        event.get(
+                            "event_type"
+                        )
+                        or
+                        "-"
+                    )
+
+
+                with event_col2:
+
+                    st.write(
+                        "**阶段：**",
+                        event.get(
+                            "stage"
+                        )
+                        or
+                        "-"
+                    )
+
+
+                subject = (
+                    event.get(
+                        "subject",
+                        ""
+                    )
+                )
+
+
+                if subject:
+
+                    st.write(
+                        f"**主题：** {subject}"
+                    )
+
+
+                summary = (
+                    event.get(
+                        "summary",
+                        ""
+                    )
+                )
+
+
+                if summary:
+
+                    st.info(
+                        summary
+                    )
+
+
+                next_action = (
+                    event.get(
+                        "next_action"
+                    )
+                )
+
+
+                if next_action:
+
+                    st.write(
+                        f"**下一步：** {next_action}"
+                    )
+
+
+                interview_time = (
+                    event.get(
+                        "interview_time"
+                    )
+                )
+
+
+                if interview_time:
+
+                    st.write(
+                        f"**时间：** {interview_time}"
+                    )
+
+
+                deadline = (
+                    event.get(
+                        "deadline"
+                    )
+                )
+
+
+                if deadline:
+
+                    st.write(
+                        f"**截止时间：** {deadline}"
+                    )
+
+
+                # =====================================================
+                # JD 补录与岗位关联
+                # =====================================================
+
+                event_id = event.get(
+                    "id"
+                )
+
+
+                st.markdown(
+                    "#### 📷 补充 JD"
+                )
+
+                st.caption(
+                    "上传该岗位的 Boss / 官网 JD 截图。"
+                    "系统会复用现有 JD → 岗位分析 → 简历 → Critic 流程，"
+                    "并自动判断是关联已有岗位还是创建新岗位。"
+                )
+
+
+                recovery_jd = st.file_uploader(
+                    "上传 JD 截图",
+                    type=[
+                        "png",
+                        "jpg",
+                        "jpeg",
+                        "webp"
+                    ],
+                    key=f"recovery_jd_{event_id}"
+                )
+
+
+                if recovery_jd:
+
+                    recovery_bytes = (
+                        recovery_jd.getvalue()
+                    )
+
+
+                    st.image(
+                        recovery_bytes,
+                        caption=recovery_jd.name,
+                        width=360
+                    )
+
+
+                    if st.button(
+                        "🚀 分析 JD 并关联岗位",
+                        key=f"recover_application_{event_id}",
+                        type="primary",
+                        width="stretch"
+                    ):
+
+                        timestamp = (
+                            datetime.now().strftime(
+                                "%Y%m%d_%H%M%S"
+                            )
+                        )
+
+
+                        extension = os.path.splitext(
+                            recovery_jd.name
+                        )[1].lower()
+
+
+                        if not extension:
+
+                            extension = ".png"
+
+
+                        recovery_filename = (
+                            f"{timestamp}_email_recovery_"
+                            f"{str(event_id)[:8]}"
+                            f"{extension}"
+                        )
+
+
+                        recovery_image_path = os.path.join(
+                            INPUT_DIR,
+                            recovery_filename
+                        )
+
+
+                        # 保存上传的 JD
+                        with open(
+                            recovery_image_path,
+                            "wb"
+                        ) as f:
+
+                            f.write(
+                                recovery_bytes
+                            )
+
+
+                        try:
+
+                            with st.spinner(
+                                "正在分析 JD、查找岗位并建立邮件关联..."
+                            ):
+
+                                recovery_result = (
+                                    recover_application_with_jd(
+                                        email_event_id=
+                                            event_id,
+
+                                        image_path=
+                                            recovery_image_path
+                                    )
+                                )
+
+
+                            if recovery_result.get(
+                                "success"
+                            ):
+
+                                application = (
+                                    recovery_result.get(
+                                        "application",
+                                        {}
+                                    )
+                                )
+
+
+                                created_new = (
+                                    recovery_result.get(
+                                        "created_new",
+                                        False
+                                    )
+                                )
+
+
+                                pending_created = (
+                                    recovery_result.get(
+                                        "pending_updates",
+                                        []
+                                    )
+                                )
+
+
+                                if created_new:
+
+                                    st.success(
+                                        "✅ 已创建新岗位并完成邮件关联"
+                                    )
+
+                                else:
+
+                                    st.success(
+                                        "✅ 已找到已有岗位并完成邮件关联"
+                                    )
+
+
+                                st.write(
+                                    (
+                                        f"**岗位：** "
+                                        f"{application.get('company', '')}"
+                                        f"｜"
+                                        f"{application.get('position', '')}"
+                                    )
+                                )
+
+
+                                st.write(
+                                    (
+                                        f"**当前状态：** "
+                                        f"{application.get('status', '待投递')}"
+                                    )
+                                )
+
+
+                                if pending_created:
+
+                                    st.info(
+                                        (
+                                            f"已生成 {len(pending_created)} 条"
+                                            "待确认岗位更新，"
+                                            "请在下方「岗位更新待确认」中处理。"
+                                        )
+                                    )
+
+
+                                st.caption(
+                                    "关联已经完成。刷新页面后，"
+                                    "该邮件会从「未关联招聘邮件」中消失。"
+                                )
+
+
+                            else:
+
+                                st.error(
+                                    recovery_result.get(
+                                        "message",
+                                        "岗位恢复失败"
+                                    )
+                                )
+
+
+                        except Exception as error:
+
+                            st.error(
+                                f"处理失败：{error}"
+                            )
+
+
+    st.divider()
+
+
+    # =====================================================
+    # 6. 岗位更新待确认
+    # =====================================================
+
+    st.markdown(
+        "### 🔄 岗位更新待确认"
+    )
+
+
+    st.caption(
+        "邮件 Agent 只提出修改建议，确认后才会修改 applications.json。"
+    )
+
+
+    if not pending_updates:
+
+        st.success(
+            "目前没有待确认的岗位更新。"
+        )
+
+
+    else:
+
+        application_lookup = {
+
+            str(
+                item.get(
+                    "id"
+                )
+            ):
+            item
+
+            for item in applications
+
+        }
+
+
+        field_labels = {
+
+            "status":
+                "投递状态",
+
+            "apply_date":
+                "投递日期",
+
+            "apply_channel":
+                "投递渠道",
+
+            "interview_time":
+                "面试时间",
+
+            "deadline":
+                "截止时间"
+
+        }
+
+
+        for pending in pending_updates:
+
+            application_id = str(
+                pending.get(
+                    "application_id",
+                    ""
+                )
+            )
+
+
+            related_application = (
+                application_lookup.get(
+                    application_id
+                )
+            )
+
+
+            if related_application:
+
+                company = (
+                    related_application.get(
+                        "company",
+                        "未知公司"
+                    )
+                )
+
+                position = (
+                    related_application.get(
+                        "position",
+                        "未知岗位"
+                    )
+                )
+
+            else:
+
+                company = "未找到关联岗位"
+                position = application_id
+
+
+            field_name = (
+                pending.get(
+                    "field",
+                    ""
+                )
+            )
+
+
+            field_label = (
+                field_labels.get(
+                    field_name,
+                    field_name
+                )
+            )
+
+
+            pending_id = (
+                pending.get(
+                    "id"
+                )
+            )
+
+
+            with st.container(
+                border=True
+            ):
+
+                st.markdown(
+                    f"**🏢 {company}｜{position}**"
+                )
+
+
+                st.caption(
+                    f"建议更新：{field_label}"
+                )
+
+
+                old_col, arrow_col, new_col = (
+                    st.columns(
+                        [
+                            4,
+                            1,
+                            4
+                        ]
+                    )
+                )
+
+
+                with old_col:
+
+                    st.markdown(
+                        "**当前值**"
+                    )
+
+                    st.info(
+                        pending.get(
+                            "old_value"
+                        )
+                        or
+                        "空"
+                    )
+
+
+                with arrow_col:
+
+                    st.markdown(
+                        (
+                            "<div style='"
+                            "text-align:center;"
+                            "font-size:24px;"
+                            "padding-top:32px;"
+                            "'>→</div>"
+                        ),
+                        unsafe_allow_html=True
+                    )
+
+
+                with new_col:
+
+                    st.markdown(
+                        "**建议值**"
+                    )
+
+                    st.success(
+                        pending.get(
+                            "new_value"
+                        )
+                        or
+                        "空"
+                    )
+
+
+                reason = (
+                    pending.get(
+                        "reason",
+                        ""
+                    )
+                )
+
+
+                if reason:
+
+                    st.write(
+                        f"**判断依据：** {reason}"
+                    )
+
+
+                confirm_col, reject_col = (
+                    st.columns(2)
+                )
+
+
+                with confirm_col:
+
+                    if st.button(
+                        "✅ 确认更新",
+                        key=(
+                            "email_center_approve_"
+                            f"{pending_id}"
+                        ),
+                        width="stretch"
+                    ):
+
+                        result = (
+                            approve_pending_update(
+                                pending_id
+                            )
+                        )
+
+
+                        if result.get(
+                            "success"
+                        ):
+
+                            st.success(
+                                result.get(
+                                    "message",
+                                    "更新成功"
+                                )
+                            )
+
+                            st.rerun()
+
+                        else:
+
+                            st.error(
+                                result.get(
+                                    "message",
+                                    "更新失败"
+                                )
+                            )
+
+
+                with reject_col:
+
+                    if st.button(
+                        "忽略",
+                        key=(
+                            "email_center_reject_"
+                            f"{pending_id}"
+                        ),
+                        width="stretch"
+                    ):
+
+                        result = (
+                            reject_pending_update(
+                                pending_id
+                            )
+                        )
+
+
+                        if result.get(
+                            "success"
+                        ):
+
+                            st.rerun()
+
+                        else:
+
+                            st.error(
+                                result.get(
+                                    "message",
+                                    "操作失败"
+                                )
+                            )
+
+
+    st.divider()
+
+
+    # =====================================================
+    # 7. 今日邮件摘要
+    # =====================================================
+
+    st.markdown(
+        "### 📨 今日邮件摘要"
+    )
+
+
+    if not today_events:
+
+        st.info(
+            "今天还没有处理过邮件。"
+        )
+
+
+    else:
+
+        category_labels = {
+
+            "job_recruitment":
+                "💼 求职",
+
+            "academic":
+                "🎓 学术",
+
+            "finance":
+                "💳 财务",
+
+            "account_notice":
+                "🔐 账户通知",
+
+            "newsletter":
+                "📰 Newsletter",
+
+            "promotion":
+                "🏷️ 推广",
+
+            "other":
+                "📨 其他"
+
+        }
+
+
+        category_counts = {}
+
+
+        for event in today_events:
+
+            category = (
+                event.get(
+                    "category",
+                    "other"
+                )
+            )
+
+
+            category_counts[
+                category
+            ] = (
+                category_counts.get(
+                    category,
+                    0
+                )
+                + 1
+            )
+
+
+        summary_text = []
+
+
+        for category, count in (
+            category_counts.items()
+        ):
+
+            label = (
+                category_labels.get(
+                    category,
+                    category
+                )
+            )
+
+
+            summary_text.append(
+                f"{label} {count}"
+            )
+
+
+        st.write(
+            " ｜ ".join(
+                summary_text
+            )
+        )
+
+
+        important_events = [
+
+            event
+            for event in today_events
+
+            if (
+                event.get(
+                    "is_job_related"
+                )
+                or
+                event.get(
+                    "action_required"
+                )
+            )
+
+        ]
+
+
+        if important_events:
+
+            st.markdown(
+                "#### 需要关注"
+            )
+
+
+            for event in reversed(
+                important_events
+            ):
+
+                st.write(
+                    (
+                        "• "
+                        +
+                        (
+                            event.get(
+                                "summary"
+                            )
+                            or
+                            event.get(
+                                "subject",
+                                ""
+                            )
+                        )
+                    )
+                )
 
 # =========================================================
 # TAB 2：投递追踪
@@ -2530,6 +3868,246 @@ with tab_tracker:
             offer_jobs
         )
 
+        st.divider()
+
+        # =================================================
+        # 邮件更新待确认
+        # =================================================
+
+        pending_updates = get_pending_updates()
+
+        if pending_updates:
+
+            st.markdown(
+                "### 📬 邮件更新待确认"
+            )
+
+            st.caption(
+                "系统从招聘邮件中识别到可能的岗位状态变化。"
+                "确认后才会真正修改投递记录。"
+            )
+
+            application_lookup = {
+                str(item.get("id")): item
+                for item in applications
+            }
+
+
+            for pending in pending_updates:
+
+                application_id = str(
+                    pending.get(
+                        "application_id",
+                        ""
+                    )
+                )
+
+                related_application = (
+                    application_lookup.get(
+                        application_id
+                    )
+                )
+
+
+                if related_application:
+
+                    company = (
+                        related_application.get(
+                            "company",
+                            "未知公司"
+                        )
+                    )
+
+                    position = (
+                        related_application.get(
+                            "position",
+                            "未知岗位"
+                        )
+                    )
+
+                else:
+
+                    company = "未找到关联岗位"
+                    position = application_id
+
+
+                field_name = pending.get(
+                    "field",
+                    ""
+                )
+
+
+                field_labels = {
+                    "status": "投递状态",
+                    "apply_date": "投递日期",
+                    "apply_channel": "投递渠道",
+                    "interview_time": "面试时间",
+                    "deadline": "截止时间"
+                }
+
+
+                field_label = field_labels.get(
+                    field_name,
+                    field_name
+                )
+
+
+                with st.container(
+                    border=True
+                ):
+
+                    st.markdown(
+                        f"**🏢 {company}｜{position}**"
+                    )
+
+                    st.caption(
+                        f"更新字段：{field_label}"
+                    )
+
+
+                    old_col, arrow_col, new_col = (
+                        st.columns(
+                            [4, 1, 4]
+                        )
+                    )
+
+
+                    with old_col:
+
+                        st.markdown(
+                            "**当前值**"
+                        )
+
+                        st.info(
+                            pending.get(
+                                "old_value"
+                            )
+                            or "空"
+                        )
+
+
+                    with arrow_col:
+
+                        st.markdown(
+                            "<div style='"
+                            "text-align:center;"
+                            "font-size:24px;"
+                            "padding-top:32px;"
+                            "'>→</div>",
+                            unsafe_allow_html=True
+                        )
+
+
+                    with new_col:
+
+                        st.markdown(
+                            "**建议更新**"
+                        )
+
+                        st.success(
+                            pending.get(
+                                "new_value"
+                            )
+                            or "空"
+                        )
+
+
+                    reason = pending.get(
+                        "reason",
+                        ""
+                    )
+
+                    if reason:
+
+                        st.write(
+                            f"**识别原因：** {reason}"
+                        )
+
+
+                    confirm_col, ignore_col = (
+                        st.columns(2)
+                    )
+
+
+                    pending_id = pending.get(
+                        "id"
+                    )
+
+
+                    with confirm_col:
+
+                        if st.button(
+                            "✅ 确认更新",
+                            key=(
+                                "approve_email_update_"
+                                f"{pending_id}"
+                            ),
+                            width="stretch"
+                        ):
+
+                            result = (
+                                approve_pending_update(
+                                    pending_id
+                                )
+                            )
+
+                            if result.get(
+                                "success"
+                            ):
+
+                                st.success(
+                                    result.get(
+                                        "message",
+                                        "岗位已更新"
+                                    )
+                                )
+
+                                st.rerun()
+
+                            else:
+
+                                st.error(
+                                    result.get(
+                                        "message",
+                                        "更新失败"
+                                    )
+                                )
+
+
+                    with ignore_col:
+
+                        if st.button(
+                            "忽略",
+                            key=(
+                                "reject_email_update_"
+                                f"{pending_id}"
+                            ),
+                            width="stretch"
+                        ):
+
+                            result = (
+                                reject_pending_update(
+                                    pending_id
+                                )
+                            )
+
+                            if result.get(
+                                "success"
+                            ):
+
+                                st.rerun()
+
+                            else:
+
+                                st.error(
+                                    result.get(
+                                        "message",
+                                        "操作失败"
+                                    )
+                                )
+
+
+        
 
         st.divider()
 
@@ -2807,6 +4385,12 @@ with tab_tracker:
                                 "status",
                                 "待投递"
                             ),
+                        
+                        "面试时间":
+                            item.get(
+                                "interview_time",
+                                ""
+                            ),
 
                         "渠道":
                             item.get(
@@ -2820,6 +4404,7 @@ with tab_tracker:
                                 ""
                             ),
 
+                        
                         "主要缺口":
                             gaps_text
 
@@ -2976,7 +4561,334 @@ with tab_tracker:
                 st.write(
                     f"• {gap}"
                 )
+        
+        # =================================================
+        # 投递话术
+        # =================================================
 
+        st.divider()
+
+        with st.expander(
+            "✉️ 投递话术",
+            expanded=False
+        ):
+
+            st.caption(
+                "根据当前岗位画像和已生成简历，"
+                "生成 BOSS 打招呼和邮件投递内容。"
+            )
+
+
+            selected_application_id = str(
+                selected_item.get(
+                    "id",
+                    ""
+                )
+            )
+
+
+            # ---------------------------------------------
+            # 获取 Job Profile
+            # ---------------------------------------------
+
+            tracker_job_profile = (
+
+                selected_item.get(
+                    "jd",
+                    {}
+                ).get(
+                    "profile",
+                    {}
+                )
+
+            )
+
+
+            # ---------------------------------------------
+            # 获取当前 Resume
+            # ---------------------------------------------
+
+            tracker_resume_content = ""
+
+            tracker_resume_data = (
+                selected_item.get(
+                    "resume",
+                    {}
+                )
+            )
+
+
+            if isinstance(
+                tracker_resume_data,
+                dict
+            ):
+
+                tracker_resume_path = (
+                    tracker_resume_data.get(
+                        "current"
+                    )
+                )
+
+            else:
+
+                tracker_resume_path = (
+                    tracker_resume_data
+                )
+
+
+            if (
+                tracker_resume_path
+                and
+                os.path.exists(
+                    tracker_resume_path
+                )
+            ):
+
+                try:
+
+                    with open(
+                        tracker_resume_path,
+                        "r",
+                        encoding="utf-8"
+                    ) as f:
+
+                        tracker_resume_content = (
+                            f.read()
+                        )
+
+                except Exception as error:
+
+                    st.warning(
+                        f"读取简历失败：{error}"
+                    )
+
+
+            # ---------------------------------------------
+            # 每个岗位使用独立 Session State
+            # 避免切换岗位后显示上一个岗位的话术
+            # ---------------------------------------------
+
+            tracker_message_key = (
+                "tracker_application_message_"
+                f"{selected_application_id}"
+            )
+
+            # ---------------------------------------------
+            # 优先从 applications.json 恢复历史话术
+            # ---------------------------------------------
+
+            saved_application_message = (
+                selected_item.get(
+                    "application_message"
+                )
+            )
+
+
+            if (
+                tracker_message_key
+                not in st.session_state
+                and
+                isinstance(
+                    saved_application_message,
+                    dict
+                )
+            ):
+
+                st.session_state[
+                    tracker_message_key
+                ] = saved_application_message
+
+
+            if not tracker_job_profile:
+
+                st.warning(
+                    "当前岗位缺少 Job Profile，暂时无法生成投递话术。"
+                )
+
+
+            elif not tracker_resume_content:
+
+                st.warning(
+                    "当前岗位没有可读取的定制简历，暂时无法生成投递话术。"
+                )
+
+
+            else:
+
+                if st.button(
+                    "✨ 生成投递话术",
+                    key=(
+                        "tracker_generate_message_"
+                        f"{selected_application_id}"
+                    ),
+                    width="stretch"
+                ):
+
+                    with st.spinner(
+                        "正在生成岗位定制投递话术..."
+                    ):
+
+                        try:
+
+                            tracker_message_result = (
+                                generate_application_message(
+                                    tracker_job_profile,
+                                    tracker_resume_content
+                                )
+                            )
+
+
+                            # =============================================
+                            # 增加生成时间
+                            # =============================================
+
+                            if isinstance(
+                                tracker_message_result,
+                                dict
+                            ):
+
+                                tracker_message_result[
+                                    "generated_at"
+                                ] = datetime.now().strftime(
+                                    "%Y-%m-%d %H:%M"
+                                )
+
+
+                            # =============================================
+                            # Session State：当前页面立即显示
+                            # =============================================
+
+                            st.session_state[
+                                tracker_message_key
+                            ] = tracker_message_result
+
+
+                            # =============================================
+                            # applications.json：永久保存
+                            # =============================================
+
+                            update_application_metadata(
+
+                                selected_application_id,
+
+                                {
+                                    "application_message":
+                                        tracker_message_result
+                                }
+
+                            )
+
+
+                            st.success(
+                                "✅ 投递话术已生成并保存到岗位记录"
+                            )
+
+
+                        except Exception as error:
+
+                            st.error(
+                                f"生成投递话术失败：{error}"
+                            )
+
+
+                tracker_message_result = (
+                    st.session_state.get(
+                        tracker_message_key
+                    )
+                )
+
+
+                if tracker_message_result:
+
+                    generated_at = (
+                        tracker_message_result.get(
+                            "generated_at"
+                        )
+                    )
+
+
+                    if generated_at:
+
+                        st.caption(
+                            f"上次生成：{generated_at}"
+                        )
+
+
+                    st.markdown(
+                        "### 💬 BOSS / 招聘平台"
+                    )
+
+
+                    boss_message = (
+                        tracker_message_result.get(
+                            "boss_message",
+                            ""
+                        )
+                    )
+
+
+                    if boss_message:
+
+                        st.code(
+                            boss_message,
+                            language=None
+                        )
+
+                        st.caption(
+                            "点击右上角复制按钮即可复制"
+                        )
+
+
+                    st.divider()
+
+
+                    # =====================================
+                    # 邮件
+                    # =====================================
+
+                    st.markdown(
+                        "### 📧 邮件投递"
+                    )
+
+
+                    email_subject = (
+                        tracker_message_result.get(
+                            "email_subject",
+                            ""
+                        )
+                    )
+
+
+                    email_body = (
+                        tracker_message_result.get(
+                            "email_body",
+                            ""
+                        )
+                    )
+
+
+                    if email_subject:
+
+                        st.markdown(
+                            "**邮件标题**"
+                        )
+
+                        st.code(
+                            email_subject,
+                            language=None
+                        )
+
+
+                    if email_body:
+
+                        st.markdown(
+                            "**邮件正文**"
+                        )
+
+                        st.code(
+                            email_body,
+                            language=None
+                        )
 
         # =================================================
         # 9. 投递信息

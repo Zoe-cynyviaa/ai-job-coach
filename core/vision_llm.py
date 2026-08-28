@@ -1,3 +1,5 @@
+# core/vision_llm.py
+
 import os
 import base64
 
@@ -5,21 +7,11 @@ from dotenv import load_dotenv
 from openai import OpenAI
 
 
-# Project root
-BASE_DIR = os.path.dirname(
-    os.path.dirname(
-        os.path.abspath(__file__)
-    )
-)
+# 加载环境变量
+load_dotenv()
 
-ENV_PATH = os.path.join(
-    BASE_DIR,
-    ".env"
-)
 
-# Load environment variables from project root
-load_dotenv(ENV_PATH)
-
+# 初始化 DeepSeek Client
 
 client = OpenAI(
 
@@ -39,10 +31,11 @@ VISION_MODEL = os.getenv(
 )
 
 
+
 def encode_image(image_path):
 
     """
-    Convert local image to base64.
+    Convert local image to base64
     """
 
     with open(
@@ -56,9 +49,11 @@ def encode_image(image_path):
             "utf-8"
         )
 
+
     return (
         f"data:image/png;base64,{image_data}"
     )
+
 
 
 def analyze_image(
@@ -67,12 +62,24 @@ def analyze_image(
 ):
 
     """
-    Analyze a local image with a vision-capable model.
+    Analyze image with vision model
+
+    Args:
+        image_path:
+            local image path
+
+        prompt:
+            instruction for model
+
+    Returns:
+        text response
     """
+
 
     image_data = encode_image(
         image_path
     )
+
 
     response = client.chat.completions.create(
 
@@ -81,21 +88,29 @@ def analyze_image(
         messages=[
 
             {
+
                 "role": "user",
 
                 "content": [
 
                     {
+
                         "type": "text",
+
                         "text": prompt
+
                     },
 
                     {
+
                         "type": "image_url",
 
                         "image_url": {
+
                             "url": image_data
+
                         }
+
                     }
 
                 ]
@@ -106,11 +121,34 @@ def analyze_image(
 
     )
 
-    return (
-        response
-        .choices[0]
-        .message
-        .content
+
+    return response.choices[0].message.content
+
+
+
+if __name__ == "__main__":
+
+    result = analyze_image(
+
+        "test.png",
+
+        """
+        请识别这张JD截图。
+
+        提取：
+
+        公司名称
+
+        岗位名称
+
+        岗位职责
+
+        任职要求
+
+        技能关键词
+        """
+
     )
 
 
+    print(result)

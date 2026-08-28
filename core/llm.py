@@ -4,21 +4,11 @@ from dotenv import load_dotenv
 from langchain_openai import ChatOpenAI
 
 
-# Project root
-BASE_DIR = os.path.dirname(
-    os.path.dirname(
-        os.path.abspath(__file__)
-    )
-)
+# 加载环境变量
+load_dotenv()
 
-ENV_PATH = os.path.join(
-    BASE_DIR,
-    ".env"
-)
 
-# Load environment variables from project root
-load_dotenv(ENV_PATH)
-
+# 初始化模型
 
 llm = ChatOpenAI(
 
@@ -42,7 +32,7 @@ llm = ChatOpenAI(
 if __name__ == "__main__":
 
     response = llm.invoke(
-        "Hello, briefly introduce yourself."
+        "你好，请介绍一下自己"
     )
 
     print(

@@ -1,5 +1,4 @@
 import os
-import shutil
 
 
 BASE_DIR = os.path.dirname(
@@ -8,61 +7,35 @@ BASE_DIR = os.path.dirname(
     )
 )
 
-RESUME_DIR = os.path.join(
-    BASE_DIR,
-    "resume"
-)
 
 CAREER_MEMORY_PATH = os.path.join(
-    RESUME_DIR,
+    BASE_DIR,
+    "resume",
     "career_memory.md"
-)
-
-CAREER_MEMORY_EXAMPLE_PATH = os.path.join(
-    RESUME_DIR,
-    "career_memory.example.md"
 )
 
 
 DEFAULT_CONTENT = """# Career Memory
 
-> This local file stores career facts explicitly provided and confirmed by the user.
-
-## Rules
-
-- Only store verified user-provided facts.
-- Do not infer nonexistent experience.
-- Do not invent metrics, tools or outcomes.
+> 本文件用于记录通过 Job Coach 对话补充、确认的个人经历事实。
+> 仅保存用户真实提供并确认的信息。
+> 不得根据模型推测补充不存在的经历、数据或成果。
 
 ---
 
-# Confirmed Career Facts
-
+# 补充经历记录
 """
 
 
 def ensure_career_memory():
 
-    os.makedirs(
-        RESUME_DIR,
-        exist_ok=True
-    )
+    """
+    确保 Career Memory 文件存在
+    """
 
-    if os.path.exists(
+    if not os.path.exists(
         CAREER_MEMORY_PATH
     ):
-        return
-
-    if os.path.exists(
-        CAREER_MEMORY_EXAMPLE_PATH
-    ):
-
-        shutil.copyfile(
-            CAREER_MEMORY_EXAMPLE_PATH,
-            CAREER_MEMORY_PATH
-        )
-
-    else:
 
         with open(
             CAREER_MEMORY_PATH,
@@ -76,6 +49,10 @@ def ensure_career_memory():
 
 
 def load_career_memory():
+
+    """
+    读取 Career Memory
+    """
 
     ensure_career_memory()
 
@@ -91,6 +68,12 @@ def load_career_memory():
 def append_career_memory(
     content
 ):
+
+    """
+    将新的真实经历补充到 Career Memory
+
+    只追加，不覆盖已有内容
+    """
 
     ensure_career_memory()
 

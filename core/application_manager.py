@@ -9,6 +9,7 @@ BASE_DIR = os.path.dirname(
     )
 )
 
+
 APPLICATION_FILE = os.path.join(
     BASE_DIR,
     "database",
@@ -16,39 +17,24 @@ APPLICATION_FILE = os.path.join(
 )
 
 
+
 def load_applications():
 
-    if not os.path.exists(
-        APPLICATION_FILE
-    ):
-        return []
-
-    try:
-
-        with open(
-            APPLICATION_FILE,
-            "r",
-            encoding="utf-8"
-        ) as f:
-
-            return json.load(f)
-
-    except (
-        json.JSONDecodeError,
-        OSError
-    ):
+    if not os.path.exists(APPLICATION_FILE):
 
         return []
+
+    with open(
+        APPLICATION_FILE,
+        "r",
+        encoding="utf-8"
+    ) as f:
+
+        return json.load(f)
+
 
 
 def save_applications(data):
-
-    os.makedirs(
-        os.path.dirname(
-            APPLICATION_FILE
-        ),
-        exist_ok=True
-    )
 
     with open(
         APPLICATION_FILE,
@@ -63,13 +49,13 @@ def save_applications(data):
             indent=2
         )
 
-
 def update_application_metadata(
     application_id,
     metadata
 ):
 
     applications = load_applications()
+
 
     for item in applications:
 
@@ -85,10 +71,10 @@ def update_application_metadata(
 
             break
 
+
     save_applications(
         applications
     )
-
 
 def find_application_by_source_hash(
     source_hash
@@ -110,7 +96,6 @@ def find_application_by_source_hash(
 
     return None
 
-
 def add_application(
     job_profile,
     resume_path=None,
@@ -119,110 +104,148 @@ def add_application(
     critic_report=None
 ):
 
+
     applications = load_applications()
+
 
     now = datetime.now()
 
+
     application = {
 
-        "id":
-            now.strftime(
-                "%Y%m%d%H%M%S"
-            ),
+    "id":
+    datetime.now().strftime(
+        "%Y%m%d%H%M%S"
+    ),
 
-        "company":
-            job_profile.get(
-                "company",
-                ""
-            ),
 
-        "position":
-            job_profile.get(
-                "position",
-                ""
-            ),
+    "company":
+    job_profile.get(
+        "company"
+    ),
 
-        "jd": {
 
-            "profile":
-                job_profile,
+    "position":
+    job_profile.get(
+        "position"
+    ),
 
-            "keywords":
-                job_profile.get(
-                    "ats_keywords",
-                    []
-                )
 
-        },
+    "jd": {
 
-        "resume": {
+        "profile":
+        job_profile,
 
-            "current":
-                resume_path,
+        "keywords":
+        job_profile.get(
+            "ats_keywords",
+            []
+        )
+    },
 
-            "versions": [
 
-                {
-                    "version":
-                        "v1",
+    "resume": {
 
-                    "path":
-                        resume_path,
+        "current":
+        resume_path,
 
-                    "created":
-                        now.strftime(
-                            "%Y-%m-%d"
-                        )
-                }
+        "versions":[
 
-            ]
+            {
+                "version":"v1",
 
-        },
+                "path":resume_path,
 
-        "critic": {
-
-            "score":
-                critic_score,
-
-            "report":
-                critic_report
-
-        },
-
-        "status":
-            "待投递",
-
-        "timeline": {
-
-            "created":
-                now.strftime(
-                    "%Y-%m-%d"
-                ),
-
-            "updated":
-                now.strftime(
+                "created":
+                datetime.now().strftime(
                     "%Y-%m-%d"
                 )
+            }
 
-        },
+        ]
 
-        "interviews":
-            [],
+    },
 
-        "notes":
-            "",
 
-        "jd_image":
-            jd_image
+    "critic": {
 
-    }
+        "score":
+        critic_score,
+
+        "report":
+        critic_report
+
+    },
+
+
+    "status":
+    "待投递",
+
+
+    "timeline":{
+
+        "created":
+        datetime.now().strftime(
+            "%Y-%m-%d"
+        ),
+
+        "updated":
+        datetime.now().strftime(
+            "%Y-%m-%d"
+        )
+    },
+
+
+    "interviews":[],
+
+    "notes":""
+
+}
+
+
+
 
     applications.append(
         application
     )
 
+
     save_applications(
         applications
     )
 
+
     return application
+
+
+
+
+
+
+
+def update_application_metadata(
+    application_id,
+    metadata
+):
+
+    applications = load_applications()
+
+
+    for item in applications:
+
+        if str(
+            item.get("id")
+        ) == str(
+            application_id
+        ):
+
+            item.update(
+                metadata
+            )
+
+            break
+
+
+    save_applications(
+        applications
+    )

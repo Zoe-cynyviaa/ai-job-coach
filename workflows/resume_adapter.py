@@ -1,11 +1,8 @@
 import os
 import json
-import shutil
 
 from core.llm import llm
-from core.career_memory_manager import (
-    load_career_memory
-)
+
 
 
 BASE_DIR = os.path.dirname(
@@ -15,11 +12,14 @@ BASE_DIR = os.path.dirname(
 )
 
 
+
 PROMPT_PATH = os.path.join(
     BASE_DIR,
     "prompts",
     "resume_adapter_prompt.md"
 )
+
+
 
 RESUME_PATH = os.path.join(
     BASE_DIR,
@@ -27,11 +27,12 @@ RESUME_PATH = os.path.join(
     "base_resume.md"
 )
 
-RESUME_EXAMPLE_PATH = os.path.join(
+CAREER_MEMORY_PATH = os.path.join(
     BASE_DIR,
     "resume",
-    "base_resume.example.md"
+    "career_memory.md"
 )
+
 
 RULES_PATH = os.path.join(
     BASE_DIR,
@@ -40,7 +41,13 @@ RULES_PATH = os.path.join(
 )
 
 
+
+
 def load_file(path):
+
+    """
+    读取文件
+    """
 
     with open(
         path,
@@ -51,51 +58,61 @@ def load_file(path):
         return f.read()
 
 
-def ensure_base_resume():
-
-    if os.path.exists(
-        RESUME_PATH
-    ):
-        return
-
-    if not os.path.exists(
-        RESUME_EXAMPLE_PATH
-    ):
-
-        raise FileNotFoundError(
-            "Missing resume/base_resume.example.md"
-        )
-
-    shutil.copyfile(
-        RESUME_EXAMPLE_PATH,
-        RESUME_PATH
-    )
 
 
-def adapt_resume(
-    job_profile
-):
+
+def adapt_resume(job_profile):
 
     """
-    Generate a job-targeted resume using verified
-    candidate facts and the current job profile.
+    Resume Adapter Workflow
+
+    输入:
+        job_profile
+
+    内容:
+        岗位画像
+
+    包含:
+        岗位目标
+        核心能力
+        ATS关键词
+        简历优化方向
+
+
+    输出:
+        岗位定制简历
     """
 
-    ensure_base_resume()
+
+    # 1. 加载候选人事实库
 
     resume_memory = load_file(
         RESUME_PATH
     )
 
-    career_memory = load_career_memory()
+    # 1.1 加载补充经历事实库
+
+    career_memory = load_file(
+        CAREER_MEMORY_PATH
+    )
+
+    # 2. 加载简历规则
 
     resume_rules = load_file(
         RULES_PATH
     )
 
+
+
+    # 3. 加载Prompt
+
     prompt = load_file(
         PROMPT_PATH
     )
+
+
+
+    # 4. 构造Prompt
 
     final_prompt = prompt.format(
 
@@ -113,8 +130,108 @@ def adapt_resume(
 
     )
 
+
+
+    # 5. 调用模型
+
     response = llm.invoke(
         final_prompt
     )
 
+
     return response.content
+
+
+
+
+
+if __name__ == "__main__":
+
+
+    # 测试岗位画像
+
+    test_job_profile = {
+
+
+        "company":
+
+        "Anker",
+
+
+
+        "position":
+
+        "AI项目运营实习生",
+
+
+
+        "job_goal":
+
+        "通过用户场景调研和AI工具应用推动产品体验优化",
+
+
+
+        "core_capabilities":
+
+        [
+
+            "用户场景调研",
+
+            "流程梳理",
+
+            "项目推进",
+
+            "AI工具应用"
+
+        ],
+
+
+
+        "ats_keywords":
+
+        [
+
+            "AI工具",
+
+            "Vibe Coding",
+
+            "用户研究",
+
+            "PRD",
+
+            "Demo",
+
+            "产品迭代"
+
+        ],
+
+
+
+        "resume_focus":
+
+        [
+
+            "突出MindShell用户调研和产品迭代经历",
+
+            "突出AI工具实践",
+
+            "突出项目推进闭环"
+
+        ]
+
+    }
+
+
+
+    result = adapt_resume(
+        test_job_profile
+    )
+
+
+
+    print(
+        "\n======岗位定制简历======\n"
+    )
+
+
+    print(result)
