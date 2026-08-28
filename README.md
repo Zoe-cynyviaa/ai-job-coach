@@ -5,6 +5,39 @@
 > 从 JD 分析、岗位理解、简历定制，到投递话术、进度追踪、招聘邮件识别，尝试把碎片化的求职过程连接成一套持续运行的 AI Workflow。
 
 ---
+## 🖥️ 产品预览
+
+### Dashboard｜求职总览
+
+![AI Job Coach Dashboard](assets/dashboard.png)
+
+集中查看当前求职岗位、投递阶段和重点岗位状态。
+
+---
+
+### JD Analysis｜新岗位分析
+
+![JD Analysis](assets/new-job.png)
+
+上传招聘 JD 后，自动完成岗位解析、岗位评级、Job Profile、简历定制和 Resume Critic。
+
+---
+
+### Application Tracker｜投递追踪
+
+![Application Tracker](assets/tracker.png)
+
+统一管理岗位状态、投递时间、面试时间、简历版本、投递话术以及岗位备注。
+
+---
+
+### Email Agent｜招聘邮件中心
+
+![Recruitment Email Agent](assets/email-center.png)
+
+连接 QQ / 163 邮箱，自动识别招聘邮件、匹配已有岗位，并通过 Pending Update + 人工确认更新求职进度。
+
+---
 
 ## 📌 项目简介
 
