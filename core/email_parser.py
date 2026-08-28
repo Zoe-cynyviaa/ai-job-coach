@@ -164,6 +164,9 @@ def empty_result():
         "stage":
             None,
 
+        "event_time":
+            None,
+
         "interview_time":
             None,
 
@@ -266,6 +269,10 @@ def normalize_result(
 
         normalized[
             "stage"
+        ] = None
+
+        normalized[
+            "event_time"
         ] = None
 
         normalized[

@@ -452,6 +452,11 @@ def process_email(
         stage_reason=
             stage_reason,
 
+        event_time=
+            analysis.get(
+                "event_time"
+            ),
+
         interview_time=
             analysis.get(
                 "interview_time"
@@ -543,10 +548,107 @@ def process_email(
                 pending_updates.append(
                     stage_pending
                 )
+        
+        # -----------------------------------------
+        # B. 下一招聘节点
+        # -----------------------------------------
 
+        event_time = (
+            analysis.get(
+                "event_time"
+            )
+        )
+
+        event_type = (
+            analysis.get(
+                "event_type"
+            )
+        )
+
+
+        # 只有邮件明确给出了事件时间，
+        # 才创建下一节点相关 Pending Update
+        if event_time:
+
+            # 下一节点类型
+            if event_type:
+
+                event_type_pending = (
+                    create_pending_if_needed(
+
+                        application_id=
+                            application_id,
+
+                        email_event_id=
+                            event.get(
+                                "id"
+                            ),
+
+                        field=
+                            "next_event_type",
+
+                        old_value=
+                            matched_application.get(
+                                "next_event_type"
+                            ),
+
+                        new_value=
+                            event_type,
+
+                        reason=(
+                            "招聘邮件中识别到"
+                            f"下一招聘节点：{event_type}"
+                        )
+                    )
+                )
+
+
+                if event_type_pending:
+
+                    pending_updates.append(
+                        event_type_pending
+                    )
+
+
+            # 下一节点时间
+            event_time_pending = (
+                create_pending_if_needed(
+
+                    application_id=
+                        application_id,
+
+                    email_event_id=
+                        event.get(
+                            "id"
+                        ),
+
+                    field=
+                        "next_event_time",
+
+                    old_value=
+                        matched_application.get(
+                            "next_event_time"
+                        ),
+
+                    new_value=
+                        event_time,
+
+                    reason=(
+                        "招聘邮件中明确识别到"
+                        f"招聘事件时间：{event_time}"
+                    )
+                )
+            )
+
+
+            if event_time_pending:
+
+                pending_updates.append(
+                    event_time_pending
+                )
 
         # -----------------------------------------
-        # B. 面试时间
+        # C. 兼容旧版面试时间
         # -----------------------------------------
 
         interview_time = (
@@ -556,7 +658,7 @@ def process_email(
         )
 
 
-        if interview_time:
+        if interview_time and not event_time:
 
             time_pending = (
                 create_pending_if_needed(

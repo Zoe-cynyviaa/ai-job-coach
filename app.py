@@ -3364,22 +3364,13 @@ with tab_email:
 
 
         field_labels = {
-
-            "status":
-                "投递状态",
-
-            "apply_date":
-                "投递日期",
-
-            "apply_channel":
-                "投递渠道",
-
-            "interview_time":
-                "面试时间",
-
-            "deadline":
-                "截止时间"
-
+            "status": "投递状态",
+            "apply_date": "投递日期",
+            "apply_channel": "投递渠道",
+            "next_event_type": "下一节点",
+            "next_event_time": "下一节点时间",
+            "interview_time": "面试时间",
+            "deadline": "截止时间"
         }
 
 
@@ -3941,6 +3932,8 @@ with tab_tracker:
                     "status": "投递状态",
                     "apply_date": "投递日期",
                     "apply_channel": "投递渠道",
+                    "next_event_type": "下一节点",
+                    "next_event_time": "下一节点时间",
                     "interview_time": "面试时间",
                     "deadline": "截止时间"
                 }
@@ -4277,8 +4270,91 @@ with tab_tracker:
 
             display_rows = []
 
+            event_type_labels = {
+                "written_test": "笔试",
+                "assessment": "测评",
+                "interview_invitation": "面试",
+                "interview_change": "面试变更",
+                "interview_reminder": "面试",
+                "interview_result": "面试结果",
+                "offer": "Offer",
+                "rejection": "拒绝",
+                "application_received": "投递确认",
+                "resume_screening": "简历筛选",
+                "talent_pool": "人才库",
+                "recruitment_notice": "招聘通知",
+            }
 
             for item in filtered_applications:
+
+                # =========================================
+                # 下一招聘节点
+                # 新数据优先读取 next_event_*
+                # 旧数据继续兼容 interview_time
+                # =========================================
+
+                next_event_type = item.get(
+                    "next_event_type"
+                )
+
+                next_event_time = (
+                    item.get(
+                        "next_event_time"
+                    )
+                    or
+                    item.get(
+                        "interview_time"
+                    )
+                    or
+                    ""
+                )
+
+                if next_event_type:
+
+                    next_event_label = (
+                        event_type_labels.get(
+                            next_event_type,
+                            next_event_type
+                        )
+                    )
+
+                    # 面试类事件优先展示具体轮次
+                    if (
+                        next_event_type
+                        in [
+                            "interview_invitation",
+                            "interview_change",
+                            "interview_reminder",
+                        ]
+                        and
+                        item.get("status")
+                        in [
+                            "一面",
+                            "二面",
+                            "终面",
+                        ]
+                    ):
+
+                        next_event_label = (
+                            item.get("status")
+                        )
+
+                elif item.get(
+                    "interview_time"
+                ):
+
+                    # 兼容旧版面试数据
+                    next_event_label = (
+                        item.get(
+                            "status",
+                            "面试"
+                        )
+                    )
+
+                else:
+
+                    next_event_label = ""
+
 
                 rating = item.get(
                     "job_rating",
@@ -4386,11 +4462,11 @@ with tab_tracker:
                                 "待投递"
                             ),
                         
-                        "面试时间":
-                            item.get(
-                                "interview_time",
-                                ""
-                            ),
+                        "下一节点":
+                            next_event_label,
+
+                        "下一节点时间":
+                            next_event_time,
 
                         "渠道":
                             item.get(

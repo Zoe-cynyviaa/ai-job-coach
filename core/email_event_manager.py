@@ -130,6 +130,7 @@ def add_email_event(
     company=None,
     position=None,
     stage=None,
+    event_time=None,
     interview_time=None,
     deadline=None,
     summary=None,
@@ -246,6 +247,9 @@ def add_email_event(
 
         "stage_reason":
             stage_reason,
+
+        "event_time":
+            event_time,
 
         "interview_time":
             interview_time,
